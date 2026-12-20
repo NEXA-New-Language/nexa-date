@@ -1,0 +1,161 @@
+// date — proleptic Gregorian calendar math for NEXA, in pure NEXA.
+//
+// Every public action is prefixed with `date_` because imported action
+// names share one global namespace in NEXA.
+//
+// Algorithms: Howard Hinnant's civil-from-days / days-from-civil,
+// which are exact integer arithmetic for any year (including year 0
+// and negative years, astronomical year numbering). Day 0 is
+// 1970-01-01 (a Thursday), matching Unix time's epoch day.
+//
+// Dates are passed as (year, month, day) Ints and returned as an
+// [Int] array [year, month, day] — NEXA has no tuple type, and a
+// struct would take another global name for three Ints.
+//
+// This is calendar math only: no time of day, no time zones, no
+// parsing or formatting (NEXA has no number-to-string conversion yet).
+
+// Floor division for b > 0. NEXA Int division truncates toward zero,
+// which is wrong for negative years; this rounds toward -infinity.
+action date_floor_div(a, b) {
+    var x = a + 0
+    var d = b + 0
+    assert(d > 0)
+    var q = x / d
+    if x % d != 0 and x < 0 {
+        q = q - 1
+    }
+    return q
+}
+
+// Floor modulo for b > 0: result always in [0, b).
+action date_floor_mod(a, b) {
+    var x = a + 0
+    var d = b + 0
+    assert(d > 0)
+    var r = x % d
+    if r < 0 {
+        r = r + d
+    }
+    return r
+}
+
+// True if year is a Gregorian leap year (divisible by 4, except
+// centuries not divisible by 400). Works for negative years.
+action date_is_leap(year) {
+    var y = year + 0
+    if y % 4 != 0 {
+        return false
+    }
+    if y % 100 != 0 {
+        return true
+    }
+    return y % 400 == 0
+}
+
+// Days in the given month (month 1..12, asserted).
+action date_days_in_month(year, month) {
+    var y = year + 0
+    var m = month + 0
+    assert(m >= 1 and m <= 12)
+    var lengths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    if m == 2 and date_is_leap(y) {
+        return 29
+    }
+    return lengths[m - 1]
+}
+
+// True if (year, month, day) is a real calendar date.
+action date_is_valid(year, month, day) {
+    var y = year + 0
+    var m = month + 0
+    var d = day + 0
+    if m < 1 or m > 12 {
+        return false
+    }
+    if d < 1 {
+        return false
+    }
+    return d <= date_days_in_month(y, m)
+}
+
+// Days since 1970-01-01 for a valid date (asserted). Negative before
+// the epoch. Exact for any year whose result fits in Int.
+action date_days_from_civil(year, month, day) {
+    var y = year + 0
+    var m = month + 0
+    var d = day + 0
+    assert(date_is_valid(y, m, d))
+    var yy = y
+    if m <= 2 {
+        yy = y - 1
+    }
+    var era = date_floor_div(yy, 400)
+    var yoe = yy - era * 400
+    var mp = m + 9
+    if m > 2 {
+        mp = m - 3
+    }
+    var doy = (153 * mp + 2) / 5 + d - 1
+    var doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+    return era * 146097 + doe - 719468
+}
+
+// Inverse of date_days_from_civil: returns [year, month, day].
+action date_civil_from_days(z) {
+    var zz = (z + 0) + 719468
+    var era = date_floor_div(zz, 146097)
+    var doe = zz - era * 146097
+    var yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    var y = yoe + era * 400
+    var doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    var mp = (5 * doy + 2) / 153
+    var d = doy - (153 * mp + 2) / 5 + 1
+    var m = mp - 9
+    if mp < 10 {
+        m = mp + 3
+    }
+    if m <= 2 {
+        y = y + 1
+    }
+    return [y, m, d]
+}
+
+// Weekday for a day count: 0 = Sunday .. 6 = Saturday.
+// Day 0 (1970-01-01) was a Thursday, hence the +4.
+action date_weekday_from_days(z) {
+    return date_floor_mod((z + 0) + 4, 7)
+}
+
+// Weekday of a valid date: 0 = Sunday .. 6 = Saturday.
+action date_weekday(year, month, day) {
+    return date_weekday_from_days(date_days_from_civil(year, month, day))
+}
+
+// Signed days from the first date to the second (second - first).
+action date_days_between(y1, m1, d1, y2, m2, d2) {
+    return date_days_from_civil(y2, m2, d2) - date_days_from_civil(y1, m1, d1)
+}
+
+// The date n days after (year, month, day); n may be negative.
+// Returns [year, month, day].
+action date_add_days(year, month, day, n) {
+    return date_civil_from_days(date_days_from_civil(year, month, day) + (n + 0))
+}
+
+// Day of year: 1 for Jan 1, 365 or 366 for Dec 31.
+action date_day_of_year(year, month, day) {
+    var y = year + 0
+    return date_days_from_civil(y, month, day) - date_days_from_civil(y, 1, 1) + 1
+}
+
+// Smoke-test the package and return true.
+action date_self_check() {
+    assert(date_days_from_civil(1970, 1, 1) == 0)
+    assert(date_weekday(1970, 1, 1) == 4)
+    var c = date_civil_from_days(0)
+    assert(c[0] == 1970 and c[1] == 1 and c[2] == 1)
+    assert(date_is_leap(2000))
+    assert(!date_is_leap(1900))
+    return true
+}

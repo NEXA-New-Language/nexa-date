@@ -1,0 +1,80 @@
+// Tests for the date package. Run with: nexa test
+import "../src/main.nexa"
+
+assert(date_self_check())
+
+// Leap years
+assert(date_is_leap(2024))
+assert(!date_is_leap(2023))
+assert(date_is_leap(2000))
+assert(!date_is_leap(1900))
+assert(!date_is_leap(2100))
+assert(date_is_leap(0))
+assert(date_is_leap(-400))
+assert(!date_is_leap(-100))
+
+// Month lengths and validity
+assert(date_days_in_month(2024, 2) == 29)
+assert(date_days_in_month(2023, 2) == 28)
+assert(date_days_in_month(2023, 4) == 30)
+assert(date_days_in_month(2023, 12) == 31)
+assert(date_is_valid(2024, 2, 29))
+assert(!date_is_valid(2023, 2, 29))
+assert(!date_is_valid(2023, 13, 1))
+assert(!date_is_valid(2023, 0, 1))
+assert(!date_is_valid(2023, 1, 0))
+assert(!date_is_valid(2023, 4, 31))
+
+// Known day counts (Unix epoch day numbers)
+assert(date_days_from_civil(1970, 1, 1) == 0)
+assert(date_days_from_civil(1970, 1, 2) == 1)
+assert(date_days_from_civil(1969, 12, 31) == -1)
+assert(date_days_from_civil(2000, 1, 1) == 10957)
+assert(date_days_from_civil(2024, 2, 29) == 19782)
+assert(date_days_from_civil(1900, 1, 1) == -25567)
+assert(date_days_from_civil(1, 1, 1) == -719162)
+assert(date_days_from_civil(2026, 12, 20) == 20807)
+
+// Weekdays: 0 = Sunday .. 6 = Saturday
+assert(date_weekday(1970, 1, 1) == 4)
+assert(date_weekday(2000, 1, 1) == 6)
+assert(date_weekday(2024, 2, 29) == 4)
+assert(date_weekday(2026, 12, 20) == 0)
+assert(date_weekday(1, 1, 1) == 1)
+
+// Round trip civil -> days -> civil over a wide range
+var z = -1000000
+while z <= 1000000 {
+    var c = date_civil_from_days(z)
+    assert(date_is_valid(c[0], c[1], c[2]))
+    assert(date_days_from_civil(c[0], c[1], c[2]) == z)
+    z = z + 9973
+}
+
+// add_days across month/year/leap boundaries
+var a = date_add_days(2024, 2, 28, 1)
+assert(a[0] == 2024 and a[1] == 2 and a[2] == 29)
+var b = date_add_days(2023, 12, 31, 1)
+assert(b[0] == 2024 and b[1] == 1 and b[2] == 1)
+var c2 = date_add_days(2024, 3, 1, -1)
+assert(c2[0] == 2024 and c2[1] == 2 and c2[2] == 29)
+var d = date_add_days(1970, 1, 1, 0)
+assert(d[0] == 1970 and d[1] == 1 and d[2] == 1)
+
+// days_between and day_of_year
+assert(date_days_between(2024, 1, 1, 2025, 1, 1) == 366)
+assert(date_days_between(2023, 1, 1, 2024, 1, 1) == 365)
+assert(date_days_between(2024, 6, 1, 2024, 6, 1) == 0)
+assert(date_days_between(2024, 6, 2, 2024, 6, 1) == -1)
+assert(date_day_of_year(2024, 1, 1) == 1)
+assert(date_day_of_year(2024, 12, 31) == 366)
+assert(date_day_of_year(2023, 12, 31) == 365)
+assert(date_day_of_year(2024, 3, 1) == 61)
+
+// floor div/mod helpers
+assert(date_floor_div(7, 2) == 3)
+assert(date_floor_div(-7, 2) == -4)
+assert(date_floor_mod(-7, 2) == 1)
+assert(date_floor_mod(7, 2) == 1)
+
+print("all date tests passed")
